@@ -1,55 +1,16 @@
-name: Build APK
-on: [push, workflow_dispatch]
-jobs:
-  build:
-    runs-on: ubuntu-22.04
-    timeout-minutes: 90
-    steps:
-      - uses: actions/checkout@v4
-
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.10"
-
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev libffi-dev libssl-dev libltdl-dev cmake
-          pip install buildozer "cython<3"
-
-      - name: Prepare Android SDK and project settings
-        run: |
-          SDK=/usr/local/lib/android/sdk
-          REAL=$SDK/cmdline-tools/latest/bin/sdkmanager
-          yes | $REAL --licenses > /dev/null || true
-          $REAL "platforms;android-33" "build-tools;34.0.0"
-          # Buildozer looks for the old sdkmanager path, so add a wrapper there
-          sudo mkdir -p $SDK/tools/bin
-          printf '#!/bin/sh\nexec %s "$@"\n' "$REAL" | sudo tee $SDK/tools/bin/sdkmanager > /dev/null
-          sudo chmod +x $SDK/tools/bin/sdkmanager
-          # Project settings, so buildozer.spec needs no manual edits
-          sed -i '/^android.sdk_path/d;/^p4a.bootstrap/d;/^android.ndk /d' buildozer.spec
-          sed -i '/^\[app\]/a android.sdk_path = '"$SDK" buildozer.spec
-          sed -i '/^\[app\]/a p4a.bootstrap = sdl2' buildozer.spec
-          sed -i '/^\[app\]/a android.ndk = 25b' buildozer.spec
-          cat buildozer.spec
-
-      - name: Cache buildozer downloads
-        uses: actions/cache@v4
-        with:
-          path: ~/.buildozer
-          key: buildozer-${{ hashFiles('buildozer.spec') }}
-
       - name: Build APK
-        run: buildozer -v android debug
+        run: |
+          set -o pipefail
+          buildozer -v android debug 2>&1 | tee build.log
+
+      - name: Show the real error
+        if: failure()
+        run: grep -n -i -B3 -A12 "error\|failed\|not found" build.log | head -150
 
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: flappybird-apk
-          path: bin/*.apk
+          path: |
+            bin/*.apk
+            build.log
