@@ -3,6 +3,7 @@ on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
@@ -22,7 +23,7 @@ jobs:
             zlib1g-dev libncurses5-dev libffi-dev libssl-dev libltdl-dev cmake
           pip install buildozer "cython<3"
 
-      - name: Use the runner's preinstalled Android SDK
+      - name: Prepare Android SDK and project settings
         run: |
           SDK=/usr/local/lib/android/sdk
           REAL=$SDK/cmdline-tools/latest/bin/sdkmanager
@@ -32,7 +33,18 @@ jobs:
           sudo mkdir -p $SDK/tools/bin
           printf '#!/bin/sh\nexec %s "$@"\n' "$REAL" | sudo tee $SDK/tools/bin/sdkmanager > /dev/null
           sudo chmod +x $SDK/tools/bin/sdkmanager
+          # Project settings, so buildozer.spec needs no manual edits
+          sed -i '/^android.sdk_path/d;/^p4a.bootstrap/d;/^android.ndk /d' buildozer.spec
           sed -i '/^\[app\]/a android.sdk_path = '"$SDK" buildozer.spec
+          sed -i '/^\[app\]/a p4a.bootstrap = sdl2' buildozer.spec
+          sed -i '/^\[app\]/a android.ndk = 25b' buildozer.spec
+          cat buildozer.spec
+
+      - name: Cache buildozer downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.buildozer
+          key: buildozer-${{ hashFiles('buildozer.spec') }}
 
       - name: Build APK
         run: buildozer -v android debug
