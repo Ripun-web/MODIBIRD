@@ -25,8 +25,13 @@ jobs:
       - name: Use the runner's preinstalled Android SDK
         run: |
           SDK=/usr/local/lib/android/sdk
-          yes | $SDK/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null || true
-          $SDK/cmdline-tools/latest/bin/sdkmanager "platforms;android-33" "build-tools;34.0.0"
+          REAL=$SDK/cmdline-tools/latest/bin/sdkmanager
+          yes | $REAL --licenses > /dev/null || true
+          $REAL "platforms;android-33" "build-tools;34.0.0"
+          # Buildozer looks for the old sdkmanager path, so add a wrapper there
+          sudo mkdir -p $SDK/tools/bin
+          printf '#!/bin/sh\nexec %s "$@"\n' "$REAL" | sudo tee $SDK/tools/bin/sdkmanager > /dev/null
+          sudo chmod +x $SDK/tools/bin/sdkmanager
           sed -i '/^\[app\]/a android.sdk_path = '"$SDK" buildozer.spec
 
       - name: Build APK
